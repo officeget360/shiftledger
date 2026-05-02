@@ -86,6 +86,9 @@
       <button class="nav-item admin-only hidden" data-view="admin">
         <span class="nav-icon">◆</span> Admin
       </button>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-icon">◎</span> Settings
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -409,6 +412,104 @@
           </table>
         </div>
       </div>
+    </section>
+
+    <!-- ── SETTINGS VIEW ── -->
+    <section id="view-settings" class="view hidden">
+
+      <!-- SHIFT CONFIGURATION -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Shift Time Configuration</h2>
+          <button class="btn-secondary" id="btn-save-shifts">Save Shifts</button>
+        </div>
+        <div class="settings-body">
+          <p class="settings-desc">Set the start hour for each shift (24-hour format). Changes apply immediately to new transactions.</p>
+          <div class="shift-config-grid">
+            <div class="shift-config-card">
+              <div class="shift-config-label">
+                <span class="badge-shift">Shift 1</span>
+                <span>Morning</span>
+              </div>
+              <div class="shift-time-row">
+                <div class="form-field">
+                  <label>Start Hour (0–23)</label>
+                  <input type="number" id="shift1-start" min="0" max="23" placeholder="6" />
+                </div>
+              </div>
+            </div>
+            <div class="shift-config-card">
+              <div class="shift-config-label">
+                <span class="badge-shift">Shift 2</span>
+                <span>Afternoon</span>
+              </div>
+              <div class="shift-time-row">
+                <div class="form-field">
+                  <label>Start Hour (0–23)</label>
+                  <input type="number" id="shift2-start" min="0" max="23" placeholder="14" />
+                </div>
+              </div>
+            </div>
+            <div class="shift-config-card">
+              <div class="shift-config-label">
+                <span class="badge-shift">Shift 3</span>
+                <span>Night</span>
+              </div>
+              <div class="shift-time-row">
+                <div class="form-field">
+                  <label>Start Hour (0–23)</label>
+                  <input type="number" id="shift3-start" min="0" max="23" placeholder="22" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="shift-preview-bar" id="shift-preview-bar"></div>
+        </div>
+      </div>
+
+      <!-- PAYMENT METHODS -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Payment Methods</h2>
+          <button class="btn-secondary" id="btn-add-method-s">+ Add Method</button>
+        </div>
+
+        <div class="method-form hidden" id="method-form-s">
+          <div class="method-form-grid">
+            <div class="form-field">
+              <label>Method Name</label>
+              <input type="text" id="method-name-s" placeholder="e.g. Zelle, Venmo, Cash" />
+            </div>
+            <div class="form-field">
+              <label>IN Fee %</label>
+              <input type="number" id="method-in-fee-s" placeholder="0.00" min="0" step="0.01" />
+            </div>
+            <div class="form-field">
+              <label>OUT Fee %</label>
+              <input type="number" id="method-out-fee-s" placeholder="0.00" min="0" step="0.01" />
+            </div>
+          </div>
+          <div class="method-form-actions">
+            <button class="btn-primary" id="btn-save-method-s">Save Method</button>
+            <button class="btn-ghost" id="btn-cancel-method-s">Cancel</button>
+          </div>
+        </div>
+
+        <table class="feed-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>IN Fee %</th>
+              <th>OUT Fee %</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="methods-tbody-s">
+            <tr class="feed-empty"><td colspan="4">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
     </section>
 
   </main>
