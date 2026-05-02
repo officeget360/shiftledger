@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShiftLedger — Financial Operations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     AUTH SCREEN
+═══════════════════════════════════════════ -->
+<div id="auth-screen" class="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <span class="logo-mark">SL</span>
+      <span class="logo-text">ShiftLedger</span>
+    </div>
+    <p class="auth-subtitle">Operational Financial Management</p>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" data-tab="login">Sign In</button>
+      <button class="auth-tab" data-tab="register">Register</button>
+    </div>
+
+    <div id="auth-login" class="auth-form active">
+      <div class="form-field">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="you@company.com" autocomplete="email" />
+      </div>
+      <div class="form-field">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="btn-primary" id="btn-login">Sign In</button>
+    </div>
+
+    <div id="auth-register" class="auth-form">
+      <div class="form-field">
+        <label>Email</label>
+        <input type="email" id="reg-email" placeholder="you@company.com" autocomplete="email" />
+      </div>
+      <div class="form-field">
+        <label>Password</label>
+        <input type="password" id="reg-password" placeholder="Min. 6 characters" autocomplete="new-password" />
+      </div>
+      <div class="form-field">
+        <label>Full Name</label>
+        <input type="text" id="reg-name" placeholder="Your name" />
+      </div>
+      <button class="btn-primary" id="btn-register">Create Account</button>
+    </div>
+
+    <div id="auth-message" class="auth-message"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     MAIN APP
+═══════════════════════════════════════════ -->
+<div id="app" class="app hidden">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <span class="logo-mark sm">SL</span>
+      <span class="logo-text">ShiftLedger</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-view="dashboard">
+        <span class="nav-icon">◈</span> Dashboard
+      </button>
+      <button class="nav-item" data-view="transactions">
+        <span class="nav-icon">⇅</span> Transactions
+      </button>
+      <button class="nav-item" data-view="analytics">
+        <span class="nav-icon">◎</span> Analytics
+      </button>
+      <button class="nav-item admin-only hidden" data-view="admin">
+        <span class="nav-icon">◆</span> Admin
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="shift-badge" id="current-shift-badge">
+        <span class="shift-label">Current Shift</span>
+        <span class="shift-value" id="sidebar-shift">—</span>
+      </div>
+      <div class="user-info">
+        <span class="user-email" id="user-email-display">—</span>
+        <span class="user-role" id="user-role-display">—</span>
+      </div>
+      <button class="btn-signout" id="btn-signout">Sign Out</button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="page-title" id="page-title">Dashboard</h1>
+        <span class="page-date" id="page-date"></span>
+      </div>
+      <div class="topbar-right">
+        <div class="live-clock" id="live-clock"></div>
+        <div class="shift-indicator">
+          <span>Shift</span>
+          <strong id="topbar-shift">—</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── DASHBOARD VIEW ── -->
+    <section id="view-dashboard" class="view active">
+
+      <!-- QUICK ENTRY PANEL -->
+      <div class="panel entry-panel">
+        <div class="panel-header">
+          <h2>Quick Entry</h2>
+          <span class="panel-badge">LIVE</span>
+        </div>
+
+        <div class="entry-form">
+          <!-- Type Toggle -->
+          <div class="type-toggle">
+            <button class="type-btn active" id="type-in" data-type="IN">
+              <span class="type-arrow">↓</span> IN
+            </button>
+            <button class="type-btn" id="type-out" data-type="OUT">
+              <span class="type-arrow">↑</span> OUT
+            </button>
+          </div>
+
+          <!-- Amount -->
+          <div class="form-field">
+            <label>Amount</label>
+            <div class="input-prefix-wrap">
+              <span class="input-prefix">$</span>
+              <input type="number" id="entry-amount" placeholder="0.00" min="0" step="0.01" />
+            </div>
+          </div>
+
+          <!-- Payment Method -->
+          <div class="form-field">
+            <label>Payment Method</label>
+            <select id="entry-method">
+              <option value="">Select method...</option>
+            </select>
+          </div>
+
+          <!-- Fee Row -->
+          <div class="fee-row">
+            <div class="form-field fee-field">
+              <label>
+                Fee %
+                <span class="override-indicator hidden" id="override-indicator">OVERRIDE</span>
+              </label>
+              <input type="number" id="entry-fee-pct" placeholder="0.00" min="0" step="0.01" />
+            </div>
+            <div class="fee-preview">
+              <div class="preview-item">
+                <span class="preview-label">Fee</span>
+                <span class="preview-value" id="preview-fee">$0.00</span>
+              </div>
+              <div class="preview-item highlight">
+                <span class="preview-label" id="preview-label">Net Received</span>
+                <span class="preview-value" id="preview-final">$0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shift Assignment -->
+          <div class="shift-assignment">
+            <span class="shift-tag" id="entry-shift-tag">Shift 1 · 06:00–14:00</span>
+            <span class="shift-date-tag" id="entry-shift-date"></span>
+          </div>
+
+          <button class="btn-submit" id="btn-submit">
+            <span id="submit-text">Record Transaction</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI STRIP -->
+      <div class="kpi-strip">
+        <div class="kpi-card in">
+          <span class="kpi-label">Total IN</span>
+          <span class="kpi-value" id="kpi-in">$0.00</span>
+        </div>
+        <div class="kpi-card out">
+          <span class="kpi-label">Total OUT</span>
+          <span class="kpi-value" id="kpi-out">$0.00</span>
+        </div>
+        <div class="kpi-card net">
+          <span class="kpi-label">Net Balance</span>
+          <span class="kpi-value" id="kpi-net">$0.00</span>
+        </div>
+        <div class="kpi-card fee">
+          <span class="kpi-label">Fees Collected</span>
+          <span class="kpi-value" id="kpi-fees">$0.00</span>
+        </div>
+      </div>
+
+      <!-- SHIFT SUMMARIES -->
+      <div class="shift-summaries">
+        <div class="shift-card" id="shift-card-1">
+          <div class="shift-card-header">
+            <span class="shift-number">S1</span>
+            <span class="shift-time">06:00 – 14:00</span>
+          </div>
+          <div class="shift-stats">
+            <div class="stat"><span>IN</span><strong id="s1-in">$0</strong></div>
+            <div class="stat"><span>OUT</span><strong id="s1-out">$0</strong></div>
+            <div class="stat"><span>NET</span><strong id="s1-net">$0</strong></div>
+            <div class="stat"><span>FEES</span><strong id="s1-fees">$0</strong></div>
+          </div>
+        </div>
+        <div class="shift-card" id="shift-card-2">
+          <div class="shift-card-header">
+            <span class="shift-number">S2</span>
+            <span class="shift-time">14:00 – 22:00</span>
+          </div>
+          <div class="shift-stats">
+            <div class="stat"><span>IN</span><strong id="s2-in">$0</strong></div>
+            <div class="stat"><span>OUT</span><strong id="s2-out">$0</strong></div>
+            <div class="stat"><span>NET</span><strong id="s2-net">$0</strong></div>
+            <div class="stat"><span>FEES</span><strong id="s2-fees">$0</strong></div>
+          </div>
+        </div>
+        <div class="shift-card" id="shift-card-3">
+          <div class="shift-card-header">
+            <span class="shift-number">S3</span>
+            <span class="shift-time">22:00 – 06:00</span>
+          </div>
+          <div class="shift-stats">
+            <div class="stat"><span>IN</span><strong id="s3-in">$0</strong></div>
+            <div class="stat"><span>OUT</span><strong id="s3-out">$0</strong></div>
+            <div class="stat"><span>NET</span><strong id="s3-net">$0</strong></div>
+            <div class="stat"><span>FEES</span><strong id="s3-fees">$0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE FEED -->
+      <div class="panel feed-panel">
+        <div class="panel-header">
+          <h2>Live Transaction Feed</h2>
+          <span class="tx-count" id="tx-count">0 today</span>
+        </div>
+        <div class="feed-table-wrap">
+          <table class="feed-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Fee</th>
+                <th>Net</th>
+                <th>Method</th>
+                <th>Shift</th>
+              </tr>
+            </thead>
+            <tbody id="feed-tbody">
+              <tr class="feed-empty"><td colspan="7">No transactions yet today.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TRANSACTIONS VIEW ── -->
+    <section id="view-transactions" class="view hidden">
+      <div class="filter-bar">
+        <div class="shift-filters">
+          <button class="filter-btn active" data-shift="all">All Shifts</button>
+          <button class="filter-btn" data-shift="1">Shift 1</button>
+          <button class="filter-btn" data-shift="2">Shift 2</button>
+          <button class="filter-btn" data-shift="3">Shift 3</button>
+        </div>
+        <div class="date-filter">
+          <label>Date</label>
+          <input type="date" id="filter-date" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>All Transactions</h2>
+          <span class="tx-count" id="tx-count-all">—</span>
+        </div>
+        <div class="feed-table-wrap">
+          <table class="feed-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Fee %</th>
+                <th>Fee $</th>
+                <th>Net</th>
+                <th>Method</th>
+                <th>Shift</th>
+                <th>Override</th>
+              </tr>
+            </thead>
+            <tbody id="all-tx-tbody">
+              <tr class="feed-empty"><td colspan="10">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── ANALYTICS VIEW ── -->
+    <section id="view-analytics" class="view hidden">
+      <div class="charts-grid">
+        <div class="panel chart-panel">
+          <div class="panel-header"><h2>Shift Comparison</h2></div>
+          <canvas id="chart-shifts"></canvas>
+        </div>
+        <div class="panel chart-panel">
+          <div class="panel-header"><h2>Daily Trend</h2></div>
+          <canvas id="chart-daily"></canvas>
+        </div>
+        <div class="panel chart-panel">
+          <div class="panel-header"><h2>Payment Methods</h2></div>
+          <canvas id="chart-methods"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── ADMIN VIEW ── -->
+    <section id="view-admin" class="view hidden admin-only">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Payment Methods</h2>
+          <button class="btn-secondary" id="btn-add-method">+ Add Method</button>
+        </div>
+
+        <!-- Add/Edit Form -->
+        <div class="method-form hidden" id="method-form">
+          <div class="method-form-grid">
+            <div class="form-field">
+              <label>Method Name</label>
+              <input type="text" id="method-name" placeholder="e.g. Bank Wire" />
+            </div>
+            <div class="form-field">
+              <label>IN Fee %</label>
+              <input type="number" id="method-in-fee" placeholder="0.00" min="0" step="0.01" />
+            </div>
+            <div class="form-field">
+              <label>OUT Fee %</label>
+              <input type="number" id="method-out-fee" placeholder="0.00" min="0" step="0.01" />
+            </div>
+          </div>
+          <div class="method-form-actions">
+            <button class="btn-primary" id="btn-save-method">Save Method</button>
+            <button class="btn-ghost" id="btn-cancel-method">Cancel</button>
+          </div>
+        </div>
+
+        <table class="feed-table" id="methods-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>IN Fee %</th>
+              <th>OUT Fee %</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="methods-tbody">
+            <tr class="feed-empty"><td colspan="4">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- All Users Transactions (Admin Only) -->
+      <div class="panel" style="margin-top:1.5rem;">
+        <div class="panel-header">
+          <h2>All Users — Today's Activity</h2>
+        </div>
+        <div class="feed-table-wrap">
+          <table class="feed-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Fee</th>
+                <th>Net</th>
+                <th>Method</th>
+                <th>Shift</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tx-tbody">
+              <tr class="feed-empty"><td colspan="8">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
