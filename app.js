@@ -11,25 +11,42 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// ──────────────────────────────────────────
+// ② SHIFT ENGINE — fully configurable
+// ──────────────────────────────────────────
 
-// ──────────────────────────────────────────
-// ② SHIFT ENGINE
-// ──────────────────────────────────────────
+// Default shift boundaries (hour in 24h format)
+const SHIFT_DEFAULTS = { s1: 6, s2: 14, s3: 22 };
+
+function loadShiftConfig() {
+  try {
+    const saved = localStorage.getItem('shiftledger_shifts');
+    return saved ? JSON.parse(saved) : { ...SHIFT_DEFAULTS };
+  } catch { return { ...SHIFT_DEFAULTS }; }
+}
+
+function saveShiftConfig(cfg) {
+  localStorage.setItem('shiftledger_shifts', JSON.stringify(cfg));
+}
+
 function getShiftInfo(date = new Date()) {
+  const cfg = loadShiftConfig();
   const h = date.getHours();
   let shiftNumber, shiftDate;
 
-  if (h >= 6 && h < 14) {
+  // Shift 1: s1 → s2
+  // Shift 2: s2 → s3
+  // Shift 3: s3 → s1 (wraps midnight)
+  if (h >= cfg.s1 && h < cfg.s2) {
     shiftNumber = 1;
     shiftDate = toLocalDateString(date);
-  } else if (h >= 14 && h < 22) {
+  } else if (h >= cfg.s2 && h < cfg.s3) {
     shiftNumber = 2;
     shiftDate = toLocalDateString(date);
   } else {
-    // Shift 3: 22:00–06:00 — date is the calendar date at 22:00 start
     shiftNumber = 3;
-    if (h < 6) {
-      // past midnight — shift date is yesterday
+    // If past midnight (before shift 1 starts), shift date = yesterday
+    if (h < cfg.s1) {
       const prev = new Date(date);
       prev.setDate(prev.getDate() - 1);
       shiftDate = toLocalDateString(prev);
@@ -45,8 +62,25 @@ function toLocalDateString(d) {
 }
 
 function shiftLabel(n) {
-  const labels = { 1: 'S1 · 06–14', 2: 'S2 · 14–22', 3: 'S3 · 22–06' };
+  const cfg = loadShiftConfig();
+  const pad = h => String(h).padStart(2, '0') + ':00';
+  const labels = {
+    1: `S1 · ${pad(cfg.s1)}–${pad(cfg.s2)}`,
+    2: `S2 · ${pad(cfg.s2)}–${pad(cfg.s3)}`,
+    3: `S3 · ${pad(cfg.s3)}–${pad(cfg.s1)}`
+  };
   return labels[n] || `S${n}`;
+}
+
+function shiftTimeRange(n) {
+  const cfg = loadShiftConfig();
+  const pad = h => String(h).padStart(2, '0') + ':00';
+  const ranges = {
+    1: `${pad(cfg.s1)} – ${pad(cfg.s2)}`,
+    2: `${pad(cfg.s2)} – ${pad(cfg.s3)}`,
+    3: `${pad(cfg.s3)} – ${pad(cfg.s1)}`
+  };
+  return ranges[n] || '—';
 }
 
 // ──────────────────────────────────────────
@@ -207,18 +241,19 @@ function startClock() {
 }
 
 function updateShiftUI(now = new Date()) {
-  const { shiftNumber, shiftDate } = getShiftInfo(now);
-  const labels = ['', '06:00 – 14:00', '14:00 – 22:00', '22:00 – 06:00'];
+  const { shiftNumber } = getShiftInfo(now);
 
   document.getElementById('sidebar-shift').textContent = `Shift ${shiftNumber}`;
   document.getElementById('topbar-shift').textContent = `${shiftNumber}`;
-  document.getElementById('entry-shift-tag').textContent = `Shift ${shiftNumber} · ${labels[shiftNumber]}`;
-  document.getElementById('entry-shift-date').textContent = `Date: ${shiftDate}`;
+  document.getElementById('entry-shift-tag').textContent = `Shift ${shiftNumber} · ${shiftTimeRange(shiftNumber)}`;
+  document.getElementById('entry-shift-date').textContent = `Date: ${getShiftInfo(now).shiftDate}`;
 
-  // Highlight current shift card
+  // Update shift card times in dashboard
   [1, 2, 3].forEach(n => {
     const card = document.getElementById(`shift-card-${n}`);
     card.classList.toggle('current', n === shiftNumber);
+    const timeEl = card.querySelector('.shift-time');
+    if (timeEl) timeEl.textContent = shiftTimeRange(n);
   });
 }
 
@@ -235,11 +270,12 @@ function setupNavigation() {
       document.getElementById(`view-${view}`).classList.add('active');
       document.getElementById('page-title').textContent = {
         dashboard: 'Dashboard', transactions: 'Transactions',
-        analytics: 'Analytics', admin: 'Admin'
+        analytics: 'Analytics', admin: 'Admin', settings: 'Settings'
       }[view] || view;
 
       if (view === 'analytics') renderCharts();
       if (view === 'transactions') loadAllTransactions();
+      if (view === 'settings') initSettingsView();
       if (view === 'admin' && userRole === 'admin') {
         loadAdminMethods();
         loadAdminTransactions();
@@ -755,3 +791,161 @@ async function loadAdminTransactions() {
     </tr>
   `).join('');
 }
+
+// ──────────────────────────────────────────
+// ⑰ SETTINGS VIEW
+// ──────────────────────────────────────────
+let editingMethodIdS = null;
+
+function initSettingsView() {
+  loadShiftInputs();
+  renderShiftPreview();
+  loadSettingsMethods();
+  setupSettingsMethodForm();
+}
+
+// ── Shift Config ──────────────────────────
+function loadShiftInputs() {
+  const cfg = loadShiftConfig();
+  document.getElementById('shift1-start').value = cfg.s1;
+  document.getElementById('shift2-start').value = cfg.s2;
+  document.getElementById('shift3-start').value = cfg.s3;
+
+  // Live preview on change
+  ['shift1-start', 'shift2-start', 'shift3-start'].forEach(id => {
+    document.getElementById(id).oninput = renderShiftPreview;
+  });
+}
+
+function renderShiftPreview() {
+  const s1 = parseInt(document.getElementById('shift1-start').value) || 6;
+  const s2 = parseInt(document.getElementById('shift2-start').value) || 14;
+  const s3 = parseInt(document.getElementById('shift3-start').value) || 22;
+  const pad = h => String(h).padStart(2,'0') + ':00';
+
+  document.getElementById('shift-preview-bar').innerHTML = `
+    <span class="shift-preview-seg">
+      <span class="shift-preview-dot"></span>
+      <strong>Shift 1</strong> ${pad(s1)} → ${pad(s2)}
+    </span>
+    <span class="shift-preview-seg">
+      <span class="shift-preview-dot s2"></span>
+      <strong>Shift 2</strong> ${pad(s2)} → ${pad(s3)}
+    </span>
+    <span class="shift-preview-seg">
+      <span class="shift-preview-dot s3"></span>
+      <strong>Shift 3</strong> ${pad(s3)} → ${pad(s1)} <em style="color:var(--text-3);font-size:10px">(next day)</em>
+    </span>
+  `;
+}
+
+document.getElementById('btn-save-shifts').addEventListener('click', () => {
+  const s1 = parseInt(document.getElementById('shift1-start').value);
+  const s2 = parseInt(document.getElementById('shift2-start').value);
+  const s3 = parseInt(document.getElementById('shift3-start').value);
+
+  if ([s1, s2, s3].some(v => isNaN(v) || v < 0 || v > 23)) {
+    return showToast('All hours must be 0–23', 'error');
+  }
+  if (s1 === s2 || s2 === s3 || s1 === s3) {
+    return showToast('Each shift must have a unique start hour', 'error');
+  }
+  if (!(s1 < s2 && s2 < s3)) {
+    return showToast('Hours must be in order: Shift 1 < Shift 2 < Shift 3', 'error');
+  }
+
+  saveShiftConfig({ s1, s2, s3 });
+  updateShiftUI();
+  showToast('Shift times saved ✓', 'success');
+  renderShiftPreview();
+});
+
+// ── Payment Methods (Settings — all users) ──
+function setupSettingsMethodForm() {
+  document.getElementById('btn-add-method-s').onclick = () => {
+    editingMethodIdS = null;
+    document.getElementById('method-name-s').value = '';
+    document.getElementById('method-in-fee-s').value = '';
+    document.getElementById('method-out-fee-s').value = '';
+    document.getElementById('method-form-s').classList.remove('hidden');
+    document.getElementById('method-name-s').focus();
+  };
+
+  document.getElementById('btn-cancel-method-s').onclick = () => {
+    document.getElementById('method-form-s').classList.add('hidden');
+    editingMethodIdS = null;
+  };
+
+  document.getElementById('btn-save-method-s').onclick = async () => {
+    const name = document.getElementById('method-name-s').value.trim();
+    const inFee = parseFloat(document.getElementById('method-in-fee-s').value) || 0;
+    const outFee = parseFloat(document.getElementById('method-out-fee-s').value) || 0;
+    if (!name) return showToast('Enter a method name', 'error');
+
+    const payload = { name, default_in_fee_percent: inFee, default_out_fee_percent: outFee };
+    let error;
+
+    if (editingMethodIdS) {
+      ({ error } = await db.from('payment_methods').update(payload).eq('id', editingMethodIdS));
+    } else {
+      ({ error } = await db.from('payment_methods').insert(payload));
+    }
+
+    if (error) return showToast('Save failed: ' + error.message, 'error');
+
+    showToast(editingMethodIdS ? 'Method updated ✓' : 'Method added ✓', 'success');
+    document.getElementById('method-form-s').classList.add('hidden');
+    editingMethodIdS = null;
+    await loadSettingsMethods();
+    await loadPaymentMethods(); // refresh dropdown
+  };
+}
+
+async function loadSettingsMethods() {
+  const tbody = document.getElementById('methods-tbody-s');
+  const { data, error } = await db.from('payment_methods').select('*').order('name');
+  if (error) { tbody.innerHTML = '<tr class="feed-empty"><td colspan="4">Error loading.</td></tr>'; return; }
+
+  paymentMethods = data || [];
+  populateMethodDropdown();
+
+  if (!paymentMethods.length) {
+    tbody.innerHTML = '<tr class="feed-empty"><td colspan="4">No payment methods yet. Add one above.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = paymentMethods.map(m => `
+    <tr>
+      <td>${m.name}</td>
+      <td>${m.default_in_fee_percent}%</td>
+      <td>${m.default_out_fee_percent}%</td>
+      <td>
+        <button class="btn-secondary" onclick="editSettingsMethod('${m.id}')"
+          style="font-size:11px;padding:0.25rem 0.6rem;margin-right:0.4rem">Edit</button>
+        <button class="btn-danger" onclick="deleteSettingsMethod('${m.id}')">Delete</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+window.editSettingsMethod = (id) => {
+  const m = paymentMethods.find(x => x.id === id);
+  if (!m) return;
+  editingMethodIdS = id;
+  document.getElementById('method-name-s').value = m.name;
+  document.getElementById('method-in-fee-s').value = m.default_in_fee_percent;
+  document.getElementById('method-out-fee-s').value = m.default_out_fee_percent;
+  document.getElementById('method-form-s').classList.remove('hidden');
+  document.getElementById('method-name-s').focus();
+};
+
+window.deleteSettingsMethod = async (id) => {
+  if (!confirm('Delete this payment method? Existing transactions will keep their recorded data.')) return;
+  const { error } = await db.from('payment_methods').delete().eq('id', id);
+  if (error) showToast('Delete failed: ' + error.message, 'error');
+  else {
+    showToast('Method deleted', 'success');
+    await loadSettingsMethods();
+    await loadPaymentMethods();
+  }
+};
